@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Application/Application.csproj" />
+  <Project Path="ArchitectureTests/ArchitectureTests.csproj" />
+  <Project Path="Domain/Domain.csproj" />
+  <Project Path="Infrastructure/Infrastructure.csproj" />
+  <Project Path="OrchestratorApi/OrchestratorApi.csproj" />
+  <Project Path="UnitTests/UnitTests.csproj" />
+</Solution>
