@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -9,7 +10,8 @@ namespace Infrastructure.AI;
 /// raw JSON tool calls in assistant text without proper <tool_call></tool_call> tags.
 /// Converts those JSON blocks into native FunctionCallContent so FunctionInvokingChatClient executes them.
 /// </summary>
-public sealed partial class QwenTextToolCallParserClient(IChatClient innerClient) : DelegatingChatClient(innerClient) {
+public sealed partial class QwenTextToolCallParserClient(IChatClient innerClient,
+                ILogger<QwenTextToolCallParserClient>? logger = null) : DelegatingChatClient(innerClient) {
     private static readonly HashSet<string> KnownToolNames = new(StringComparer.Ordinal)
     {
         "GetRepositoryStructure",
@@ -20,28 +22,33 @@ public sealed partial class QwenTextToolCallParserClient(IChatClient innerClient
         "RunBuildAndTests"
     };
 
-    public override async Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default) {
+    public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+                    ChatOptions? options = null,
+                    CancellationToken cancellationToken = default) {
         var response = await base.GetResponseAsync(messages, options, cancellationToken);
 
         // If native FunctionCallContent already exists, nothing to patch
-        var hasNativeToolCalls = response.Messages
+        var nativeCalls = response.Messages
             .SelectMany(m => m.Contents)
             .OfType<FunctionCallContent>()
-            .Any();
+            .ToList();
 
-        if (hasNativeToolCalls || options?.Tools is null || options.Tools.Count == 0)
+        if (nativeCalls.Count > 0) {
+            logger?.LogInformation("Model {ModelId} returned {Count} native tool call(s).", response.ModelId, nativeCalls.Count);
+            return response;
+        }
+
+        if (options?.Tools is null || options.Tools.Count == 0 || string.IsNullOrWhiteSpace(response.Text))
             return response;
 
-        var text = response.Text;
-        if (string.IsNullOrWhiteSpace(text))
-            return response;
-
-        var extractedCalls = ExtractToolCallsFromText(text);
+        var extractedCalls = ExtractToolCallsFromText(response.Text);
         if (extractedCalls.Count == 0)
             return response;
+
+        logger?.LogWarning(
+            "Model {ModelId} emitted raw JSON in text without <tool_call> tags. Fallback parser recovered {Count} tool call(s).",
+            response.ModelId,
+            extractedCalls.Count);
 
         // Replace text response with native FunctionCallContent items
         var assistantMsg = new ChatMessage(ChatRole.Assistant, [.. extractedCalls]);
