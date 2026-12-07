@@ -7,6 +7,7 @@ using Microsoft.Extensions.AI;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Text.Json;
+using UnitTests.TestServices;
 
 namespace UnitTests.Application;
 
@@ -272,111 +273,9 @@ public sealed class CodingAutomationOrchestratorTests {
             Issues: []));
 
         _reasoningChatClient.EnqueueAgentJsonResponse("ArchitectGuardian", new ReviewFeedback(
-ReviewerRole.ArchitectGuardian,
-IsApproved: archApproved,
-Issues: []));
-    }
-    private sealed class FakeChatClient : IChatClient {
-        private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _responsesByRole = new();
-        private readonly List<(string AgentRole, string Prompt)> _capturedUserPrompts = [];
-        private readonly object _lock = new();
-
-        public IReadOnlyList<(string AgentRole, string Prompt)> CapturedUserPrompts {
-            get {
-                lock (_lock) {
-                    return [.. _capturedUserPrompts];
-                }
-            }
-        }
-
-        public void EnqueueAgentJsonResponse<T>(string agentRole, T payload) {
-            var json = JsonSerializer.Serialize(payload);
-            var queue = _responsesByRole.GetOrAdd(agentRole, _ => new ConcurrentQueue<string>());
-            queue.Enqueue(json);
-        }
-        public Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default) {
-            cancellationToken.ThrowIfCancellationRequested();
-            var messageList = messages.ToList();
-            var role = DetectAgentRole(messageList, options);
-            var userPrompt = messageList.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? string.Empty;
-            lock (_lock) {
-                _capturedUserPrompts.Add((role, userPrompt));
-            }
-            var responseText = "OK";
-            if (_responsesByRole.TryGetValue(role, out var queue) && queue.TryDequeue(out var queued)) {
-                responseText = queued;
-            }
-            return Task.FromResult(new ChatResponse([new ChatMessage(ChatRole.Assistant, responseText)]));
-        }
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-        IEnumerable<ChatMessage> messages,
-        ChatOptions? options = null,
-        CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Streaming not used directly in orchestrator tests.");
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
-        private static string DetectAgentRole(List<ChatMessage> messages, ChatOptions? options) {
-            var fullContext = string.Join("\n", messages.Select(m => $"{m.AuthorName} {m.Text}"))
-                              + "\n" + (options?.Instructions ?? string.Empty);
-
-            if (fullContext.Contains(AgentPromptTemplates.ArchitectGuardianInstructions, StringComparison.Ordinal))
-                return "ArchitectGuardian";
-
-            if (fullContext.Contains(AgentPromptTemplates.CodeReviewerInstructions, StringComparison.Ordinal))
-                return "CodeReviewer";
-
-            if (fullContext.Contains(AgentPromptTemplates.PlannerInstructions, StringComparison.Ordinal))
-                return "Planner";
-
-            if (fullContext.Contains(AgentPromptTemplates.TestWriterInstructions, StringComparison.Ordinal))
-                return "TestWriter";
-
-            if (fullContext.Contains(AgentPromptTemplates.CoderInstructions, StringComparison.Ordinal))
-                return "Coder";
-
-            return "Unknown";
-        }
-    }
-    private sealed class FakeWorkspaceFileService : IWorkspaceFileService {
-        public Task<string> GetRepositoryTreeAsync(string repositoryPath, CancellationToken ct = default) => Task.FromResult(string.Empty);
-        public Task<string> ReadFileAsync(string repositoryPath, string relativePath, CancellationToken ct = default) => Task.FromResult(string.Empty);
-        public Task WriteFileAsync(string repositoryPath, string relativePath, string content, CancellationToken ct = default) => Task.CompletedTask;
-        public Task ApplySearchReplaceAsync(string repositoryPath, string relativePath, string searchBlock, string replaceBlock, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<IReadOnlyList<string>> SearchInFilesAsync(string repositoryPath, string query, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
-    }
-    private sealed class FakeSandboxRunner : ISandboxRunner {
-        private readonly Queue _results = new();
-        public void EnqueueResult(BuildTestResult result) => _results.Enqueue(result);
-        public Task<BuildTestResult> RunBuildAndTestsAsync(string repositoryPath, CancellationToken ct = default) {
-            var next = _results.Count > 0
-            ? _results.Dequeue()
-            : BuildTestResult.Success("OK", "OK");
-            return Task.FromResult(next as BuildTestResult);
-        }
-        public Task<string> RunDotnetCommandAsync(string repositoryPath, string arguments, CancellationToken ct = default) =>
-        Task.FromResult(string.Empty);
-
-    }
-    private sealed class FakeGitRepositoryService : IGitRepositoryService {
-        public List<(string RepoPath, string BranchName)> EnsureBranchCalls { get; } = [];
-        public List<(string RepoPath, string Message)> CommitCalls { get; } = [];
-        public string DiffToReturn { get; set; } = "diff --git a/Demo.cs b/Demo.cs\n+public class Demo {}";
-
-        public Task EnsureFeatureBranchAsync(string repositoryPath, string branchName, CancellationToken ct = default) {
-            EnsureBranchCalls.Add((repositoryPath, branchName));
-            return Task.CompletedTask;
-        }
-        public Task<string> GetCurrentDiffAsync(string repositoryPath, CancellationToken ct = default) =>
-        Task.FromResult(DiffToReturn);
-        public Task CommitChangesAsync(string repositoryPath, string commitMessage, CancellationToken ct = default) {
-            CommitCalls.Add((repositoryPath, commitMessage));
-            return Task.CompletedTask;
-        }
-        public Task<string> GetDiffAsync(string repositoryPath, CancellationToken ct = default) =>
-        Task.FromResult(DiffToReturn);
+            ReviewerRole.ArchitectGuardian,
+            IsApproved: archApproved,
+            Issues: []));
     }
     #endregion
 }

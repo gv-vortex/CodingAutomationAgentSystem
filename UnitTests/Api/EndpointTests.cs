@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using OrchestratorApi.Endpoints;
 using System.Net.ServerSentEvents;
 using System.Text.Json;
+using UnitTests.TestServices;
 using static OrchestratorApi.Endpoints.HealthEndpoints;
 using static OrchestratorApi.Endpoints.TaskEndpoints;
 
@@ -232,28 +233,5 @@ public sealed class EndpointTests : IDisposable {
         public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 
-    private sealed class FakeWorkspaceFileService : IWorkspaceFileService {
-        public Task<string> GetRepositoryTreeAsync(string repositoryPath, CancellationToken ct = default) => Task.FromResult(string.Empty);
-        public Task<string> ReadFileAsync(string repositoryPath, string relativePath, CancellationToken ct = default) => Task.FromResult(string.Empty);
-        public Task WriteFileAsync(string repositoryPath, string relativePath, string content, CancellationToken ct = default) => Task.CompletedTask;
-        public Task ApplySearchReplaceAsync(string repositoryPath, string relativePath, string searchBlock, string replaceBlock, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<IReadOnlyList<string>> SearchInFilesAsync(string repositoryPath, string query, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
-    }
-    private sealed class FakeSandboxRunner : ISandboxRunner {
-        public Task<BuildTestResult> RunBuildAndTestsAsync(string repositoryPath, CancellationToken ct = default) =>
-        Task.FromResult(BuildTestResult.Success("OK", "OK"));
-        public Task<string> RunDotnetCommandAsync(string repositoryPath, string arguments, CancellationToken ct = default) =>
-        Task.FromResult(string.Empty);
-    }
-    private sealed class FakeGitRepositoryService : IGitRepositoryService {
-        public List<(string RepoPath, string Message)> CommitCalls { get; } = [];
-        public string DiffToReturn { get; set; } = string.Empty;
-        public Task EnsureFeatureBranchAsync(string repositoryPath, string branchName, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<string> GetCurrentDiffAsync(string repositoryPath, CancellationToken ct = default) => Task.FromResult(DiffToReturn);
-        public Task CommitChangesAsync(string repositoryPath, string commitMessage, CancellationToken ct = default) {
-            CommitCalls.Add((repositoryPath, commitMessage));
-            return Task.CompletedTask;
-        }
-    }
     #endregion
 }

@@ -2,6 +2,7 @@
 using Application.Tools;
 using Domain.Models;
 using Microsoft.Extensions.AI;
+using UnitTests.TestServices;
 
 namespace UnitTests.Application {
     /* 
@@ -287,53 +288,6 @@ namespace UnitTests.Application {
             return Assert.IsAssignableFrom<AIFunction>(tool);
         }
 
-        private sealed class FakeWorkspaceFileService : IWorkspaceFileService {
-            public Dictionary<string, string> Files { get; } = new();
-            public string TreeToReturn { get; set; } = string.Empty;
-            public IReadOnlyList<string> SearchResultsToReturn { get; set; } = [];
-            public Exception? ExceptionToThrow { get; set; }
-            public string? LastRepositoryPath { get; private set; }
-            public (string Path, string Search, string Replace)? LastSearchReplaceCall { get; private set; }
-            public Task<string> GetRepositoryTreeAsync(string repositoryPath, CancellationToken ct = default) {
-                LastRepositoryPath = repositoryPath;
-                if (ExceptionToThrow is not null) throw ExceptionToThrow;
-                return Task.FromResult(TreeToReturn);
-            }
-            public Task<string> ReadFileAsync(string repositoryPath, string relativePath, CancellationToken ct = default) {
-                LastRepositoryPath = repositoryPath;
-                if (ExceptionToThrow is not null) throw ExceptionToThrow;
-                if (!Files.TryGetValue(relativePath, out var content))
-                    throw new FileNotFoundException($"File not found: {relativePath}");
-                return Task.FromResult(content);
-            }
-            public Task WriteFileAsync(string repositoryPath, string relativePath, string content, CancellationToken ct = default) {
-                LastRepositoryPath = repositoryPath;
-                if (ExceptionToThrow is not null) throw ExceptionToThrow;
-                Files[relativePath] = content;
-                return Task.CompletedTask;
-            }
-            public Task ApplySearchReplaceAsync(string repositoryPath, string relativePath, string searchBlock, string replaceBlock, CancellationToken ct = default) {
-                LastRepositoryPath = repositoryPath;
-                LastSearchReplaceCall = (relativePath, searchBlock, replaceBlock);
-                if (ExceptionToThrow is not null) throw ExceptionToThrow;
-                return Task.CompletedTask;
-            }
-            public Task<IReadOnlyList<string>> SearchInFilesAsync(string repositoryPath, string query, CancellationToken ct = default) {
-                LastRepositoryPath = repositoryPath;
-                if (ExceptionToThrow is not null) throw ExceptionToThrow;
-                return Task.FromResult(SearchResultsToReturn);
-            }
-        }
-        private sealed class FakeSandboxRunner : ISandboxRunner {
-            public BuildTestResult ResultToReturn { get; set; } = new(true, string.Empty, string.Empty, []);
-            public Exception? ExceptionToThrow { get; set; }
-            public Task<BuildTestResult> RunBuildAndTestsAsync(string repositoryPath, CancellationToken ct = default) {
-                if (ExceptionToThrow is not null) throw ExceptionToThrow;
-                return Task.FromResult(ResultToReturn);
-            }
-            public Task<string> RunDotnetCommandAsync(string repositoryPath, string arguments, CancellationToken ct = default) =>
-            Task.FromResult(string.Empty);
-        }
         #endregion
     }
 }

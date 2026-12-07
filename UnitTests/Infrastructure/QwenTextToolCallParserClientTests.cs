@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using UnitTests.TestServices;
 
 namespace UnitTests.Infrastructure {
 
@@ -23,7 +24,9 @@ namespace UnitTests.Infrastructure {
             {"name": "CreateOrOverwriteFile", "arguments": {"relativePath": "DemoLib/StringHelper.cs", "content": "public class StringHelper {}"}}
             """;
 
-            var innerClient = new FakeInnerChatClient(new ChatResponse(new ChatMessage(ChatRole.Assistant, rawModelOutput)));
+            var innerClient = new FakeChatClient {
+                NextResponse = new ChatResponse(new ChatMessage(ChatRole.Assistant, rawModelOutput))
+            };
             using var sut = new QwenTextToolCallParserClient(innerClient);
 
             // Act
@@ -53,7 +56,9 @@ namespace UnitTests.Infrastructure {
             var nativeCall = new FunctionCallContent("call_123", "RunBuildAndTests", new Dictionary<string, object?>());
             var originalResponse = new ChatResponse(new ChatMessage(ChatRole.Assistant, [nativeCall]));
 
-            var innerClient = new FakeInnerChatClient(originalResponse);
+            var innerClient = new FakeChatClient {
+                NextResponse = originalResponse
+            };
             using var sut = new QwenTextToolCallParserClient(innerClient);
 
             // Act
@@ -74,7 +79,9 @@ namespace UnitTests.Infrastructure {
             """;
 
             var originalResponse = new ChatResponse(new ChatMessage(ChatRole.Assistant, maliciousOutput));
-            var innerClient = new FakeInnerChatClient(originalResponse);
+            var innerClient = new FakeChatClient {
+                NextResponse = originalResponse
+            };
             using var sut = new QwenTextToolCallParserClient(innerClient);
 
             // Act
@@ -99,7 +106,9 @@ namespace UnitTests.Infrastructure {
             {"name": "CreateOrOverwriteFile", "arguments": {"relativePath": "Test.cs", "content": "namespace Demo { public class Foo { void Bar() { if (true) { } } } }"}}
             """;
 
-            var innerClient = new FakeInnerChatClient(new ChatResponse(new ChatMessage(ChatRole.Assistant, outputWithNestedBraces)));
+            var innerClient = new FakeChatClient {
+                NextResponse = new ChatResponse(new ChatMessage(ChatRole.Assistant, outputWithNestedBraces))
+            };
             using var sut = new QwenTextToolCallParserClient(innerClient);
 
             // Act
@@ -118,7 +127,9 @@ namespace UnitTests.Infrastructure {
             // Arrange
             const string rawJson = """{"name": "GetRepositoryStructure", "arguments": {}}""";
             var originalResponse = new ChatResponse(new ChatMessage(ChatRole.Assistant, rawJson));
-            var innerClient = new FakeInnerChatClient(originalResponse);
+            var innerClient = new FakeChatClient {
+                NextResponse = originalResponse
+            };
             using var sut = new QwenTextToolCallParserClient(innerClient);
 
             // Act (options is null)
@@ -128,22 +139,5 @@ namespace UnitTests.Infrastructure {
             Assert.Same(originalResponse, response);
         }
 
-        private sealed class FakeInnerChatClient(ChatResponse responseToReturn) : IChatClient {
-            public Task<ChatResponse> GetResponseAsync(
-                IEnumerable<ChatMessage> messages,
-                ChatOptions? options = null,
-                CancellationToken cancellationToken = default) =>
-                Task.FromResult(responseToReturn);
-
-            public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-                IEnumerable<ChatMessage> messages,
-                ChatOptions? options = null,
-                CancellationToken cancellationToken = default) =>
-                throw new NotSupportedException();
-
-            public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-            public void Dispose() { }
-        }
     }
 }
